@@ -18,7 +18,7 @@ const config: sql.config = {
   },
   options: {
     encrypt: true, // 启用加密
-    trustServerCertificate: false, // 信任服务器证书（本地开发使用）
+    trustServerCertificate: true, // 信任服务器证书（本地开发使用）
   },
 };
 
