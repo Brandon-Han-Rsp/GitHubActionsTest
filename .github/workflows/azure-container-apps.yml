@@ -1,0 +1,50 @@
+name: Build and deploy to Azure Container Apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# OIDC 无密码登录所需的权限
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  # ↓↓↓ 按你的实际命名修改这些值 ↓↓↓
+  AZURE_RESOURCE_GROUP: user-query-rg
+  ACR_NAME: userqueryacr            # Azure Container Registry 名称（全局唯一，仅小写字母数字）
+  CONTAINER_APP_NAME: user-query-app
+  IMAGE_NAME: user-query-app
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 通过 OIDC 联合身份登录 Azure（无需存储密码）
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 用托管身份登录 ACR 并构建/推送镜像（ACR Tasks 在云端构建）
+      - name: Build and push image to ACR
+        run: |
+          az acr build \
+            --registry "$ACR_NAME" \
+            --image "$IMAGE_NAME:${{ github.sha }}" \
+            --image "$IMAGE_NAME:latest" \
+            --file Dockerfile .
+
+      # 部署到 Azure Container Apps
+      - name: Deploy to Container Apps
+        uses: azure/container-apps-deploy-action@v2
+        with:
+          resourceGroup: ${{ env.AZURE_RESOURCE_GROUP }}
+          containerAppName: ${{ env.CONTAINER_APP_NAME }}
+          imageToDeploy: ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
